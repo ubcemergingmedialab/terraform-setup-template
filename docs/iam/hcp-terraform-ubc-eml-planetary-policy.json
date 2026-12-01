@@ -182,6 +182,18 @@
           "iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
         }
       }
+    },
+    {
+      "Sid": "BudgetsPlanetaryPolly",
+      "Effect": "Allow",
+      "Action": [
+        "budgets:ViewBudget",
+        "budgets:ModifyBudget",
+        "budgets:TagResource",
+        "budgets:UntagResource",
+        "budgets:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:budgets::940309384764:budget/ubc-eml-planetary-prod-*"
     }
   ]
 }

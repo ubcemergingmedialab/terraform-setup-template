@@ -18,9 +18,9 @@ certificate.
 |----------|---------|
 | S3 bucket (`ubc-eml-planetary-prod-site-<hex>`) | Private origin holding the Unity WebGL build |
 | CloudFront distribution + OAC | Public HTTPS CDN in front of the bucket |
-
 | Lambda + Function URL (`polly-tts-backend`) | Text-to-speech endpoint backed by Amazon Polly |
 | IAM role, CloudWatch log group | Lambda execution role (Polly only) and logs |
+| AWS Budget (`ubc-eml-planetary-prod-polly`) | Emails when Polly spend reaches 80% of the monthly limit (actual) or is forecast to exceed 100% |
 
 The site itself needs no backend. The only dynamic piece is the Polly TTS endpoint.
 
@@ -34,7 +34,8 @@ the shared secret in the `x-chat-secret` header. The contract matches
 
 - Set **`tts_shared_secret`** as a **Sensitive** variable in the HCP workspace. Do not commit it.
 - Defaults (`polly_default_*`) are in `terraform.auto.tfvars`.
-- The secret ships with the build. Add a budget alarm on Polly spend.
+- The secret ships with the build. A budget alarm emails `budget_alert_emails` at 80% of `polly_budget_monthly_usd` (default 10 USD). It alerts but does not stop spend, and AWS cost data lags by hours.
+- Set **`budget_alert_emails`** in the HCP workspace as an HCL list, e.g. `["you@example.com"]`.
 - Lambda source is in `lambda/tts-backend/` and uses the runtime-provided AWS SDK.
 
 ### Why `spa_routing = false`
