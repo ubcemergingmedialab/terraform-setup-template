@@ -18,3 +18,26 @@ module "site" {
   bucket_name_suffix = "site"
   spa_routing        = false
 }
+
+# ------------------------------------------------------------------------------
+# Text-to-speech: Unity -> Function URL -> Lambda -> Amazon Polly -> audio (base64)
+# Unity POSTs { text, voiceId? } and gets back { audioBase64, contentType }.
+# Public Function URL gated by a shared secret the handler checks (x-chat-secret),
+# because a shipped WebGL client cannot SigV4-sign.
+# ------------------------------------------------------------------------------
+module "tts_backend" {
+  source = "../../../modules/polly-tts-backend"
+
+  name_prefix = local.name_prefix
+  source_path = "${path.module}/lambda/tts-backend"
+
+  default_voice_id      = var.polly_default_voice_id
+  default_engine        = var.polly_default_engine
+  default_output_format = var.polly_default_output_format
+
+  auth_type           = "NONE"
+  shared_secret       = var.tts_shared_secret
+  create_invoker_user = false
+
+  tags = var.tags
+}

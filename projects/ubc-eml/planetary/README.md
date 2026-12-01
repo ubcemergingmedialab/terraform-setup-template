@@ -19,8 +19,23 @@ certificate.
 | S3 bucket (`ubc-eml-planetary-prod-site-<hex>`) | Private origin holding the Unity WebGL build |
 | CloudFront distribution + OAC | Public HTTPS CDN in front of the bucket |
 
-That's the whole architecture. No Lambda, DynamoDB, Cognito, or API Gateway —
-hosting a WebGL build needs none of them, which keeps cost minimal.
+| Lambda + Function URL (`polly-tts-backend`) | Text-to-speech endpoint backed by Amazon Polly |
+| IAM role, CloudWatch log group | Lambda execution role (Polly only) and logs |
+
+The site itself needs no backend. The only dynamic piece is the Polly TTS endpoint.
+
+## Polly TTS endpoint
+
+Unity POSTs `{ "text": "Hello.", "voiceId": "Ruth", "engine": "neural", "outputFormat": "mp3" }`
+(only `text` is required) to `tts_function_url` and gets back
+`{ "audioBase64": "...", "contentType": "audio/mpeg" }`. Every request must carry
+the shared secret in the `x-chat-secret` header. The contract matches
+`projects/ubc-eml/planetary-voice-chat`.
+
+- Set **`tts_shared_secret`** as a **Sensitive** variable in the HCP workspace. Do not commit it.
+- Defaults (`polly_default_*`) are in `terraform.auto.tfvars`.
+- The secret ships with the build. Add a budget alarm on Polly spend.
+- Lambda source is in `lambda/tts-backend/` and uses the runtime-provided AWS SDK.
 
 ### Why `spa_routing = false`
 
@@ -43,9 +58,21 @@ and return HTML where a `.wasm`/`.data` file is expected. We want real 404s, so
    working directory `projects/ubc-eml/planetary`.
 3. Wire dynamic credentials to the shared `HCPTerraform` OIDC role
    (`TFC_AWS_PROVIDER_AUTH=true`, `TFC_AWS_RUN_ROLE_ARN=...:role/HCPTerraform`).
-4. Attach the scoped IAM policy
+4. Scoped IAM policy
    [`docs/iam/hcp-terraform-ubc-eml-planetary-policy.json`](../../../docs/iam/hcp-terraform-ubc-eml-planetary-policy.json)
-   to the `HCPTerraform` role (inline policy name `ubc-eml-planetary`).
+   lives on the `HCPTerraform` role as the **customer managed policy**
+   `HCPTerraform-ubc-eml-planetary`. The role's inline policy space is full, so
+   do not add it inline. The policy already exists (v1: S3 and CloudFront).
+   Publish the Lambda, Logs and IAM additions as a new default version. This
+   keeps v1 for rollback and needs no new attachment:
+   ```bash
+   aws iam create-policy-version \
+     --policy-arn arn:aws:iam::<ACCOUNT_ID>:policy/HCPTerraform-ubc-eml-planetary \
+     --policy-document file://docs/iam/hcp-terraform-ubc-eml-planetary-policy.json \
+     --set-as-default
+   ```
+   Rollback: `aws iam set-default-policy-version --policy-arn <arn> --version-id v1`.
+   A managed policy keeps at most 5 versions. Delete an old non-default one first if needed.
 5. Add the OIDC trust row for this workspace (see below).
 6. Merge to `main` → HCP plan/apply.
 
