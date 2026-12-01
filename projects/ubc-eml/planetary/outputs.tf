@@ -22,3 +22,8 @@ output "cloudfront_domain" {
   description = "CloudFront hostname (no https://)."
   value       = module.site.cloudfront_domain
 }
+
+output "tts_function_url" {
+  description = "POST { text, voiceId? } here. Returns { audioBase64, contentType }. Send the shared secret in the x-chat-secret header."
+  value       = module.tts_backend.function_url
+}
