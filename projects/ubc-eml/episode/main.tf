@@ -806,6 +806,7 @@ module "episode_api" {
   cognito_jwt_issuer         = module.cognito.jwt_issuer
   cognito_audiences          = [module.cognito.user_pool_client_id]
   cors_allow_origins         = var.cors_allow_origins
+  cors_allow_methods         = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
   throttling_rate_limit      = var.api_throttling_rate_limit
   throttling_burst_limit     = var.api_throttling_burst_limit
 
