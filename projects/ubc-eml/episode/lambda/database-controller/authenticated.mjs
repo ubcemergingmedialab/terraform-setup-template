@@ -77,7 +77,7 @@ async function getRegisteredInstructor(claims) {
 
 async function listScenarios(instructorId) {
   const rows = records(await execute(`
-    SELECT s.id, s.title, s.emotive_state, p.name,
+    SELECT s.id, s.patient_id, s.title, s.emotive_state, p.name,
       s.created_at, s.updated_at, s.private
     FROM scenario s
     JOIN patient p on s.patient_id = p.id
@@ -755,8 +755,9 @@ function formatScenarioSummary(row) {
     id: row.id,
     title: row.title,
     private: row.private,
-    emotiveState: row.emotive_state,
+    patientId: row.patient_id,
     patientName: row.name,
+    emotiveState: row.emotive_state,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }

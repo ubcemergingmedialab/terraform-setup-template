@@ -86,15 +86,16 @@ components:
 
     ScenarioSummary:
       type: object
-      required: [id, title, private, emotiveState, patientName, createdAt, updatedAt]
+      required: [id, title, private, patientId, patientName, emotiveState, createdAt, updatedAt]
       properties:
         id:
           type: string
           format: uuid
         title: {type: string}
         private: {type: boolean}
-        emotiveState: {type: string, nullable: true}
+        patientId: {type: string, format: uuid}
         patientName: {type: string}
+        emotiveState: {type: string, nullable: true}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
 
