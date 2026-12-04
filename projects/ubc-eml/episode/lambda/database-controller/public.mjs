@@ -8,6 +8,7 @@ import {
   ApiError,
   execute,
   handleError,
+  labelValueList,
   methodOf,
   ok,
   parseBody,
@@ -124,7 +125,7 @@ async function loadScenario(slug) {
     currentIssue: scenario.current_issue,
     patientKnowledge: scenario.patient_knowledge,
     teachingPrompts: scenario.teaching_prompts,
-    appendedPatientInfo: scenario.appended_patient_info,
+    appendedPatientInfo: labelValueList(scenario.appended_patient_info),
     emotiveState: scenario.emotive_state,
     patient: {
       id: patient.id,

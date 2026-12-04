@@ -68,6 +68,42 @@ export function requireEmail(value) {
   return email.toLowerCase()
 }
 
+// appended_patient_info is a jsonb column holding an ordered list of
+// { label, value } string pairs. Validate input on writes so the stored shape
+// stays consistent with what the read endpoints return.
+export function requireLabelValueList(value, field) {
+  if (value == null) return []
+  if (!Array.isArray(value)) throw new ApiError(400, 'VALIDATION_ERROR', `"${field}" must be an array of { label, value } objects.`)
+  return value.map((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', `"${field}[${index}]" must be an object with "label" and "value".`)
+    }
+    return {
+      label: requireString(item.label, `${field}[${index}].label`, { max: 256 }),
+      value: requireString(item.value, `${field}[${index}].value`, { max: 10000 }),
+    }
+  })
+}
+
+// Decode a jsonb value from the RDS Data API (returned as a JSON string) into an
+// ordered array of { label, value }. Anything that is not already such an array
+// yields an empty list so read responses have a stable contract.
+export function labelValueList(value) {
+  if (value == null) return []
+  let parsed = value
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value)
+    } catch {
+      return []
+    }
+  }
+  if (!Array.isArray(parsed)) return []
+  return parsed
+    .filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+    .map((item) => ({ label: item.label ?? null, value: item.value ?? null }))
+}
+
 export function parseDateTime(value, field) {
   const date = new Date(requireString(value, field))
   if (Number.isNaN(date.getTime())) throw new ApiError(400, 'VALIDATION_ERROR', `"${field}" is invalid.`)
