@@ -182,7 +182,6 @@ public class ChatClient : MonoBehaviour
         public string systemPrompt;
         public ChatMessage[] messages;
         public int maxTokens;
-        public float temperature;
     }
 
     [Serializable]
@@ -210,7 +209,6 @@ public class ChatClient : MonoBehaviour
             systemPrompt = systemPrompt,
             messages = _history.ToArray(),
             maxTokens = 512,
-            temperature = 0.7f,
         };
 
         byte[] body = Encoding.UTF8.GetBytes(JsonUtility.ToJson(payload));
