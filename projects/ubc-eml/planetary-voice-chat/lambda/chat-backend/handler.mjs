@@ -10,7 +10,7 @@
 //     "messages": [ { "role": "user" | "assistant", "text": "..." }, ... ],
 //     "text": "user message",   // convenience: single-turn alternative to messages
 //     "maxTokens": 512,          // optional
-//     "temperature": 0.7         // optional
+//     "temperature": 0.7         // optional; omitted by default (deprecated on some models)
 //   }
 //
 // Response body (application/json):
@@ -108,7 +108,7 @@ export const handler = async (event) => {
         messages,
         inferenceConfig: {
           maxTokens: Number.isFinite(body.maxTokens) ? body.maxTokens : 512,
-          temperature: Number.isFinite(body.temperature) ? body.temperature : 0.7,
+          ...(Number.isFinite(body.temperature) ? { temperature: body.temperature } : {}),
         },
       }),
     )
