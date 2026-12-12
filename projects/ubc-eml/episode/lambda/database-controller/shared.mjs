@@ -218,3 +218,7 @@ export function uuid() {
 export function methodOf(event) {
   return event.requestContext?.http?.method ?? event.httpMethod ?? ''
 }
+
+export function routeKeyOf(event) {
+  return event.routeKey ?? event.requestContext?.routeKey ?? ''
+}
