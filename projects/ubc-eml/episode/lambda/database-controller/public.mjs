@@ -9,7 +9,6 @@ import {
   execute,
   handleError,
   labelValueList,
-  methodOf,
   ok,
   parseBody,
   parseDateTime,
@@ -20,6 +19,7 @@ import {
   requireNumber,
   requireString,
   requireUuid,
+  routeKeyOf,
   transaction,
 } from './shared.mjs'
 
@@ -27,15 +27,16 @@ const cognito = new CognitoIdentityProviderClient({ region: process.env.AWS_REGI
 
 export async function handler(event) {
   try {
-    const method = methodOf(event)
-    const path = event.rawPath ?? event.requestContext?.http?.path ?? ''
-
-    if (method === 'POST' && path.endsWith('/auth/login')) return await login(parseBody(event))
-    if (method === 'POST' && path.endsWith('/auth/forgot-password')) return await forgotPassword(parseBody(event))
-    if (method === 'POST' && path.endsWith('/auth/confirm-password')) return await confirmPassword(parseBody(event))
-    if (method === 'GET' && pathParameter(event, 'slug')) return await loadScenario(pathParameter(event, 'slug'))
-    if (method === 'POST' && path.endsWith('/attempts')) return await submitAttempt(parseBody(event))
-    throw new ApiError(404, 'NOT_FOUND', 'The requested resource was not found.')
+    const routes = {
+      'POST /auth/login': () => login(parseBody(event)),
+      'POST /auth/forgot-password': () => forgotPassword(parseBody(event)),
+      'POST /auth/confirm-password': () => confirmPassword(parseBody(event)),
+      'GET /scenarios/{slug}': () => loadScenario(pathParameter(event, 'slug')),
+      'POST /attempts': () => submitAttempt(parseBody(event)),
+    }
+    const route = routes[routeKeyOf(event)]
+    if (!route) throw new ApiError(404, 'NOT_FOUND', 'The requested resource was not found.')
+    return await route()
   } catch (error) {
     return handleError(error)
   }
@@ -113,9 +114,9 @@ async function loadScenario(slug) {
   const scenario = result[0]
   const patient = records(await execute(`SELECT p.* FROM patient p JOIN scenario s ON s.patient_id = p.id WHERE s.id = :id`, [['id', scenario.id]]))[0]
   if (!patient) throw new ApiError(404, 'NOT_FOUND', 'The requested resource was not found.')
-  const medicationTypes = records(await execute('SELECT id, scenario_id, name, qr_code FROM medication_type WHERE scenario_id = :id ORDER BY name', [['id', scenario.id]]))
+  const medicationTypes = records(await execute('SELECT id, name, qr_code FROM medication_type ORDER BY name', []))
   const medicationOrders = records(await execute('SELECT id, scenario_id, medication_type_id, dose, route, form, frequency, indication, ordered_at_days_offset, status, is_expected FROM medication_order WHERE scenario_id = :id ORDER BY id', [['id', scenario.id]]))
-  const marRecords = records(await execute('SELECT id, scenario_id, medication_name, dose, route, time_offset_minutes, site, initials, notes FROM mar_record WHERE scenario_id = :id ORDER BY time_offset_minutes', [['id', scenario.id]]))
+  const marRecords = records(await execute('SELECT m.id, m.scenario_id, m.medication_type_id, mt.name AS medication_name, m.dose, m.route, m.time_offset_minutes, m.site, m.initials, m.notes FROM mar_record m JOIN medication_type mt ON mt.id = m.medication_type_id WHERE m.scenario_id = :id ORDER BY m.time_offset_minutes', [['id', scenario.id]]))
 
   return ok({
     id: scenario.id,
@@ -135,7 +136,7 @@ async function loadScenario(slug) {
       gender: patient.gender,
       allergies: patient.allergies,
     },
-    medicationTypes: medicationTypes.map((item) => ({ id: item.id, scenarioId: item.scenario_id, name: item.name, qrCode: item.qr_code })),
+    medicationTypes: medicationTypes.map((item) => ({ id: item.id, name: item.name, qrCode: item.qr_code })),
     medicationOrders: medicationOrders.map((item) => ({
       id: item.id, scenarioId: item.scenario_id, medicationTypeId: item.medication_type_id,
       dose: item.dose, route: item.route, form: item.form, frequency: item.frequency,
@@ -143,7 +144,7 @@ async function loadScenario(slug) {
       status: item.status, isExpected: item.is_expected,
     })),
     marRecords: marRecords.map((item) => ({
-      id: item.id, scenarioId: item.scenario_id, medicationName: item.medication_name,
+      id: item.id, scenarioId: item.scenario_id, medicationTypeId: item.medication_type_id, medicationName: item.medication_name,
       dose: item.dose, route: item.route, timeOffsetMinutes: item.time_offset_minutes,
       site: item.site, initials: item.initials, notes: item.notes,
     })),

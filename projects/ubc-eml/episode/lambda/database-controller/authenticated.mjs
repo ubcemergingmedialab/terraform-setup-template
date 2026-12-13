@@ -4,7 +4,6 @@ import {
   getClaims,
   handleError,
   labelValueList,
-  methodOf,
   ok,
   parseBody,
   parseDateTime,
@@ -15,6 +14,7 @@ import {
   requireLabelValueList,
   requireString,
   requireUuid,
+  routeKeyOf,
   transaction,
   uuid,
 } from './shared.mjs'
@@ -24,40 +24,40 @@ export async function handler(event) {
     const claims = getClaims(event)
     const roles = requireInstructorRole(claims)
     const instructorId = await getRegisteredInstructor(claims)
-    const method = methodOf(event)
-    const path = event.rawPath ?? event.requestContext?.http?.path ?? ''
-    const id = pathParameter(event, 'id')
-    const recordId = pathParameter(event, 'recordId')
-    const medicationTypeId = pathParameter(event, 'medicationTypeId')
-    const orderId = pathParameter(event, 'orderId')
 
-    if (method === 'GET' && path.endsWith('/instructor/scenarios')) return await listScenarios(instructorId)
-    if (method === 'POST' && path.endsWith('/instructor/scenarios')) return await createScenario(instructorId, parseBody(event))
-    if (method === 'GET' && id && path.endsWith('/patient') && path.includes('/instructor/scenarios/')) return await getScenarioPatient(instructorId, id)
-    if (method === 'PATCH' && id && path.endsWith('/patient') && path.includes('/instructor/scenarios/')) return await updateScenarioPatient(instructorId, id, parseBody(event))
-    if (method === 'GET' && id && path.includes('/instructor/scenarios/') && path.endsWith('/mar-records')) return await listMarRecords(instructorId, id)
-    if (method === 'POST' && id && path.includes('/instructor/scenarios/') && path.endsWith('/mar-records')) return await createMarRecord(instructorId, id, parseBody(event))
-    if (method === 'PATCH' && id && recordId && path.includes('/mar-records/')) return await updateMarRecord(instructorId, id, recordId, parseBody(event))
-    if (method === 'DELETE' && id && recordId && path.includes('/mar-records/')) return await deleteMarRecord(instructorId, id, recordId)
-    if (method === 'GET' && id && path.endsWith(`/instructor/scenarios/${id}`)) return await getScenario(instructorId, id)
-    if (method === 'PATCH' && id && path.endsWith(`/instructor/scenarios/${id}`)) return await updateScenario(instructorId, id, parseBody(event))
-    if (method === 'GET' && path.endsWith('/instructor/scenario-links')) return await listScenarioLinks(instructorId)
-    if (method === 'POST' && path.endsWith('/instructor/scenario-links')) return await createScenarioLink(instructorId, parseBody(event))
-    if (method === 'GET' && path.endsWith('/instructor/scenario-links/analytics')) return await linkAnalyticsBatch(event, instructorId, roles.isAdmin)
-    if (method === 'POST' && id && path.endsWith('/revoke')) return await revokeLink(instructorId, id)
-    if (method === 'GET' && id && path.endsWith('/analytics') && path.includes('/scenario-links/')) return await linkAnalytics(instructorId, id, roles.isAdmin)
-    if (method === 'GET' && id && path.endsWith('/analytics') && path.includes('/scenarios/')) return await scenarioAnalytics(instructorId, id, roles.isAdmin)
-    if (method === 'GET' && path.endsWith('/instructor/me')) {
-      return ok({ instructorId, subject: claims.sub, email: claims.username ?? null })
+    const routes = {
+      'GET /instructor/scenarios': () => listScenarios(instructorId),
+      'POST /instructor/scenarios': () => createScenario(instructorId, parseBody(event)),
+      'GET /instructor/scenarios/{id}': () => getScenario(instructorId, pathParameter(event, 'id')),
+      'PATCH /instructor/scenarios/{id}': () => updateScenario(instructorId, pathParameter(event, 'id'), parseBody(event)),
+      'GET /instructor/scenarios/{id}/patient': () => getScenarioPatient(instructorId, pathParameter(event, 'id')),
+      'PATCH /instructor/scenarios/{id}/patient': () => updateScenarioPatient(instructorId, pathParameter(event, 'id'), parseBody(event)),
+      'GET /instructor/scenarios/{id}/mar-records': () => listMarRecords(instructorId, pathParameter(event, 'id')),
+      'POST /instructor/scenarios/{id}/mar-records': () => createMarRecord(instructorId, pathParameter(event, 'id'), parseBody(event)),
+      'PATCH /instructor/scenarios/{id}/mar-records/{recordId}': () => updateMarRecord(instructorId, pathParameter(event, 'id'), pathParameter(event, 'recordId'), parseBody(event)),
+      'DELETE /instructor/scenarios/{id}/mar-records/{recordId}': () => deleteMarRecord(instructorId, pathParameter(event, 'id'), pathParameter(event, 'recordId')),
+      'POST /instructor/scenarios/{id}/medication-orders': () => createMedicationOrder(instructorId, pathParameter(event, 'id'), parseBody(event)),
+      'PATCH /instructor/scenarios/{id}/medication-orders/{orderId}': () => updateMedicationOrder(instructorId, pathParameter(event, 'id'), pathParameter(event, 'orderId'), parseBody(event)),
+      'DELETE /instructor/scenarios/{id}/medication-orders/{orderId}': () => deleteMedicationOrder(instructorId, pathParameter(event, 'id'), pathParameter(event, 'orderId')),
+      'GET /instructor/medication-types': () => listMedicationTypes(instructorId),
+      'POST /instructor/medication-types': () => createMedicationType(instructorId, parseBody(event)),
+      'PATCH /instructor/medication-types/{medicationTypeId}': () => updateMedicationType(instructorId, pathParameter(event, 'medicationTypeId'), parseBody(event)),
+      'DELETE /instructor/medication-types/{medicationTypeId}': () => deleteMedicationType(instructorId, pathParameter(event, 'medicationTypeId')),
+      'GET /instructor/patients': () => listPatients(instructorId),
+      'POST /instructor/patients': () => createPatient(instructorId, parseBody(event)),
+      'PATCH /instructor/patients/{patientId}': () => updatePatient(instructorId, pathParameter(event, 'patientId'), parseBody(event)),
+      'DELETE /instructor/patients/{patientId}': () => deletePatient(instructorId, pathParameter(event, 'patientId')),
+      'GET /instructor/scenario-links': () => listScenarioLinks(instructorId),
+      'POST /instructor/scenario-links': () => createScenarioLink(instructorId, parseBody(event)),
+      'GET /instructor/scenario-links/analytics': () => linkAnalyticsBatch(event, instructorId, roles.isAdmin),
+      'POST /instructor/scenario-links/{id}/revoke': () => revokeLink(instructorId, pathParameter(event, 'id')),
+      'GET /instructor/scenario-links/{id}/analytics': () => linkAnalytics(instructorId, pathParameter(event, 'id'), roles.isAdmin),
+      'GET /instructor/scenarios/{id}/analytics': () => scenarioAnalytics(instructorId, pathParameter(event, 'id'), roles.isAdmin),
+      'GET /instructor/me': () => ok({ instructorId, subject: claims.sub, email: claims.username ?? null }),
     }
-    if (method === 'POST' && id && path.includes('/instructor/scenarios/') && path.endsWith('/medication-orders')) return await createMedicationOrder(instructorId, id, parseBody(event))
-    if (method === 'PATCH' && id && orderId && path.includes('/medication-orders/')) return await updateMedicationOrder(instructorId, id, orderId, parseBody(event))
-    if (method === 'DELETE' && id && orderId && path.includes('/medication-orders/')) return await deleteMedicationOrder(instructorId, id, orderId)
-    if (method === 'GET' && id && path.includes('/instructor/scenarios/') && path.endsWith('/medication-types')) return await listMedicationTypes(instructorId, id)
-    if (method === 'POST' && id && path.includes('/instructor/scenarios/') && path.endsWith('/medication-types')) return await createMedicationType(instructorId, id, parseBody(event))
-    if (method === 'PATCH' && id && medicationTypeId && path.includes('/medication-types/')) return await updateMedicationType(instructorId, id, medicationTypeId, parseBody(event))
-    if (method === 'DELETE' && id && medicationTypeId && path.includes('/medication-types/')) return await deleteMedicationType(instructorId, id, medicationTypeId)
-    throw new ApiError(404, 'NOT_FOUND', 'The requested resource was not found.')
+    const route = routes[routeKeyOf(event)]
+    if (!route) throw new ApiError(404, 'NOT_FOUND', 'The requested resource was not found.')
+    return await route()
   } catch (error) {
     return handleError(error)
   }
@@ -119,10 +119,19 @@ function validatePatient(body) {
   }
 }
 
+// Validate a medicationTypes[] item from the bulk scenario-create request.
+// Each item carries a required clientKey and is "id-or-inline" (anyOf): an item
+// with an id references an existing global medication_type and its name/qrCode
+// are ignored (ID WINS); otherwise it creates a new global type from name.
 function validateMedicationTypeInput(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ApiError(400, 'VALIDATION_ERROR', 'Each medication type must be an object.')
+  const clientKey = requireString(body.clientKey, 'medicationType.clientKey', { max: 64 })
+  if (body.id != null) {
+    return { clientKey, id: requireUuid(body.id, 'medicationType.id') }
+  }
   return {
-    clientKey: requireString(body.clientKey, 'medicationType.clientKey', { max: 64 }),
+    clientKey,
+    id: null,
     name: requireString(body.name, 'medicationType.name', { max: 256 }),
     qrCode: body.qrCode == null ? null : requireString(body.qrCode, 'medicationType.qrCode', { max: 256 }),
   }
@@ -138,12 +147,12 @@ async function insertPatient(transactionId, id, patient) {
   ], transactionId)
 }
 
-async function insertMedicationType(transactionId, scenarioId, id, medicationType) {
+async function insertMedicationType(transactionId, id, medicationType) {
   await execute(`
-    INSERT INTO medication_type (id, scenario_id, name, qr_code)
-    VALUES (:id, :scenario_id, :name, :qr_code)
+    INSERT INTO medication_type (id, name, qr_code)
+    VALUES (:id, :name, :qr_code)
   `, [
-    ['id', id], ['scenario_id', scenarioId], ['name', medicationType.name], ['qr_code', medicationType.qrCode],
+    ['id', id], ['name', medicationType.name], ['qr_code', medicationType.qrCode],
   ], transactionId)
 }
 
@@ -172,7 +181,7 @@ async function insertMedicationOrder(transactionId, scenarioId, order) {
 async function insertMarRecord(transactionId, scenarioId, mar) {
   if (!mar || typeof mar !== 'object' || Array.isArray(mar)) throw new ApiError(400, 'VALIDATION_ERROR', 'Each MAR record must be an object.')
   const id = uuid()
-  const medicationName = requireString(mar.medicationName, 'medicationName', { max: 256 })
+  const medicationTypeId = requireUuid(mar.medicationTypeId, 'medicationTypeId')
   const dose = requireString(mar.dose, 'dose', { max: 256 })
   const route = requireString(mar.route, 'route', { max: 100 })
   const timeOffsetMinutes = requireInteger(mar.timeOffsetMinutes, 'timeOffsetMinutes')
@@ -180,10 +189,10 @@ async function insertMarRecord(transactionId, scenarioId, mar) {
   const initials = mar.initials == null ? null : requireString(mar.initials, 'initials', { max: 20 })
   const notes = mar.notes == null ? null : requireString(mar.notes, 'notes', { max: 10000 })
   await execute(`
-    INSERT INTO mar_record (id, scenario_id, medication_name, dose, route, time_offset_minutes, site, initials, notes)
-    VALUES (:id, :scenario_id, :medication_name, :dose, :route, :time_offset_minutes, :site, :initials, :notes)
+    INSERT INTO mar_record (id, scenario_id, medication_type_id, dose, route, time_offset_minutes, site, initials, notes)
+    VALUES (:id, :scenario_id, :medication_type_id, :dose, :route, :time_offset_minutes, :site, :initials, :notes)
   `, [
-    ['id', id], ['scenario_id', scenarioId], ['medication_name', medicationName], ['dose', dose],
+    ['id', id], ['scenario_id', scenarioId], ['medication_type_id', medicationTypeId], ['dose', dose],
     ['route', route], ['time_offset_minutes', timeOffsetMinutes], ['site', site], ['initials', initials], ['notes', notes],
   ], transactionId)
 }
@@ -210,16 +219,40 @@ async function createScenario(instructorId, body) {
   }
   const scenarioId = uuid()
   const patientId = uuid()
-  const medicationTypeIds = new Map(medicationTypes.map((medicationType) => [medicationType.clientKey, uuid()]))
-  const medicationOrders = body.medicationOrders.map((order) => {
-    if (!order || typeof order !== 'object' || Array.isArray(order)) throw new ApiError(400, 'VALIDATION_ERROR', 'Each medication order must be an object.')
-    const medicationTypeKey = requireString(order?.medicationTypeKey, 'medicationTypeKey', { max: 64 })
-    const medicationTypeId = medicationTypeIds.get(medicationTypeKey)
-    if (!medicationTypeId) throw new ApiError(400, 'VALIDATION_ERROR', 'Each medication order must reference a medication type in this scenario.')
-    return { ...order, medicationTypeId }
-  })
   const created = await transaction(async (transactionId) => {
     await insertPatient(transactionId, patientId, patient)
+
+    // Resolve each medicationTypes[] clientKey to a real global medication_type
+    // id. ID WINS: an item with an id references an existing type (verified);
+    // an inline item creates a new global type.
+    const medicationTypeIds = new Map()
+    for (const medicationType of medicationTypes) {
+      if (medicationType.id) {
+        const existing = records(await execute('SELECT id FROM medication_type WHERE id = :id', [['id', medicationType.id]], transactionId))[0]
+        if (!existing) throw new ApiError(400, 'VALIDATION_ERROR', 'Referenced medication type does not exist.')
+        medicationTypeIds.set(medicationType.clientKey, existing.id)
+      } else {
+        const newId = uuid()
+        await insertMedicationType(transactionId, newId, medicationType)
+        medicationTypeIds.set(medicationType.clientKey, newId)
+      }
+    }
+
+    const medicationOrders = body.medicationOrders.map((order) => {
+      if (!order || typeof order !== 'object' || Array.isArray(order)) throw new ApiError(400, 'VALIDATION_ERROR', 'Each medication order must be an object.')
+      const medicationTypeKey = requireString(order?.medicationTypeKey, 'medicationTypeKey', { max: 64 })
+      const medicationTypeId = medicationTypeIds.get(medicationTypeKey)
+      if (!medicationTypeId) throw new ApiError(400, 'VALIDATION_ERROR', 'Each medication order must reference a medication type in this scenario.')
+      return { ...order, medicationTypeId }
+    })
+    const marRecords = (body.marRecords ?? []).map((mar) => {
+      if (!mar || typeof mar !== 'object' || Array.isArray(mar)) throw new ApiError(400, 'VALIDATION_ERROR', 'Each MAR record must be an object.')
+      const medicationTypeKey = requireString(mar?.medicationTypeKey, 'medicationTypeKey', { max: 64 })
+      const medicationTypeId = medicationTypeIds.get(medicationTypeKey)
+      if (!medicationTypeId) throw new ApiError(400, 'VALIDATION_ERROR', 'Each MAR record must reference a medication type in this scenario.')
+      return { ...mar, medicationTypeId }
+    })
+
     await execute(`INSERT INTO scenario (id, created_by, title, summary, private, current_issue_name, current_issue, patient_knowledge, teaching_prompts, appended_patient_info, emotive_state, patient_id)
       VALUES (:id, :created_by, :title, :summary, :private, :current_issue_name, :current_issue, :patient_knowledge, :teaching_prompts, :appended_patient_info, :emotive_state, :patient_id)`, [
       ['id', scenarioId], ['created_by', instructorId], ['title', title], ['summary', body.summary ?? null], ['private', body.private],
@@ -227,20 +260,21 @@ async function createScenario(instructorId, body) {
       ['patient_knowledge', body.patientKnowledge ?? null], ['teaching_prompts', body.teachingPrompts ?? null],
       ['appended_patient_info', appendedPatientInfo], ['emotive_state', body.emotiveState ?? null], ['patient_id', patientId],
     ], transactionId)
-    for (const medicationType of medicationTypes) {
-      await insertMedicationType(transactionId, scenarioId, medicationTypeIds.get(medicationType.clientKey), medicationType)
-    }
     for (const order of medicationOrders) {
       await insertMedicationOrder(transactionId, scenarioId, order)
     }
-    for (const mar of body.marRecords ?? []) {
+    for (const mar of marRecords) {
       await insertMarRecord(transactionId, scenarioId, mar)
     }
-    return scenarioId
+    return { scenarioId, medicationTypeIds: [...new Set(medicationTypeIds.values())] }
   })
-  const row = records(await execute('SELECT id, created_by, title, summary, private, current_issue_name, current_issue, patient_knowledge, teaching_prompts, appended_patient_info, emotive_state, patient_id, created_at, updated_at FROM scenario WHERE id = :id', [['id', created]]))[0]
+  const row = records(await execute('SELECT id, created_by, title, summary, private, current_issue_name, current_issue, patient_knowledge, teaching_prompts, appended_patient_info, emotive_state, patient_id, created_at, updated_at FROM scenario WHERE id = :id', [['id', created.scenarioId]]))[0]
   const createdPatient = records(await execute('SELECT id, qr_code, name, date_of_birth, gender, allergies FROM patient WHERE id = :id', [['id', patientId]]))[0]
-  const createdMedicationTypes = records(await execute('SELECT id, scenario_id, name, qr_code FROM medication_type WHERE scenario_id = :id ORDER BY name, id', [['id', created]]))
+  const typeIdParameters = created.medicationTypeIds.map((value, index) => [`type_id_${index}`, value])
+  const createdMedicationTypes = created.medicationTypeIds.length === 0 ? [] : records(await execute(
+    `SELECT id, name, qr_code FROM medication_type WHERE id IN (${created.medicationTypeIds.map((_, index) => `:type_id_${index}`).join(', ')}) ORDER BY name, id`,
+    typeIdParameters,
+  ))
   return ok({ ...formatScenario(row), patient: formatPatient(createdPatient), medicationTypes: createdMedicationTypes.map(formatMedicationType) }, 201)
 }
 
@@ -415,8 +449,14 @@ async function getScenario(instructorId, rawScenarioId) {
   if (!patient) throw new ApiError(404, 'NOT_FOUND', 'Patient not found.')
 
   const medicationTypes = records(await execute(`
-    SELECT id, scenario_id, name, qr_code
-    FROM medication_type WHERE scenario_id = :id ORDER BY name, id
+    SELECT DISTINCT mt.id, mt.name, mt.qr_code
+    FROM medication_type mt
+    WHERE mt.id IN (
+      SELECT medication_type_id FROM medication_order WHERE scenario_id = :id
+      UNION
+      SELECT medication_type_id FROM mar_record WHERE scenario_id = :id
+    )
+    ORDER BY mt.name, mt.id
   `, [['id', scenarioId]]))
   const medicationOrders = records(await execute(`
     SELECT id, scenario_id, medication_type_id, dose, route, form, frequency,
@@ -424,9 +464,10 @@ async function getScenario(instructorId, rawScenarioId) {
     FROM medication_order WHERE scenario_id = :id ORDER BY id
   `, [['id', scenarioId]]))
   const marRecords = records(await execute(`
-    SELECT id, scenario_id, medication_name, dose, route, time_offset_minutes,
-      site, initials, notes
-    FROM mar_record WHERE scenario_id = :id ORDER BY time_offset_minutes, id
+    SELECT m.id, m.scenario_id, m.medication_type_id, mt.name AS medication_name,
+      m.dose, m.route, m.time_offset_minutes, m.site, m.initials, m.notes
+    FROM mar_record m JOIN medication_type mt ON mt.id = m.medication_type_id
+    WHERE m.scenario_id = :id ORDER BY m.time_offset_minutes, m.id
   `, [['id', scenarioId]]))
 
   const appendedPatientInfo = labelValueList(scenario.appended_patient_info)
@@ -483,13 +524,26 @@ function optionalMarString(body, field, column, max, values, sets) {
   }
 }
 
+// Re-read a MAR record joined to its medication type so the response carries
+// the read-only medicationName (medication_type.name); RETURNING cannot include
+// the joined column.
+async function readMarRecord(recordId, scenarioId, transactionId) {
+  return records(await execute(`
+    SELECT m.id, m.scenario_id, m.medication_type_id, mt.name AS medication_name,
+      m.dose, m.route, m.time_offset_minutes, m.site, m.initials, m.notes
+    FROM mar_record m JOIN medication_type mt ON mt.id = m.medication_type_id
+    WHERE m.id = :id AND m.scenario_id = :scenario_id
+  `, [['id', recordId], ['scenario_id', scenarioId]], transactionId))[0]
+}
+
 async function listMarRecords(instructorId, rawScenarioId) {
   const scenarioId = await requireOwnedScenario(instructorId, rawScenarioId)
   const rows = records(await execute(`
-    SELECT id, scenario_id, medication_name, dose, route, time_offset_minutes, site, initials, notes
-    FROM mar_record
-    WHERE scenario_id = :scenario_id
-    ORDER BY time_offset_minutes, id
+    SELECT m.id, m.scenario_id, m.medication_type_id, mt.name AS medication_name,
+      m.dose, m.route, m.time_offset_minutes, m.site, m.initials, m.notes
+    FROM mar_record m JOIN medication_type mt ON mt.id = m.medication_type_id
+    WHERE m.scenario_id = :scenario_id
+    ORDER BY m.time_offset_minutes, m.id
   `, [['scenario_id', scenarioId]]))
   return ok({ marRecords: rows.map(formatMarRecord) })
 }
@@ -497,7 +551,7 @@ async function listMarRecords(instructorId, rawScenarioId) {
 async function createMarRecord(instructorId, rawScenarioId, body) {
   const scenarioId = await requireOwnedScenario(instructorId, rawScenarioId)
   const id = uuid()
-  const medicationName = requireString(body.medicationName, 'medicationName', { max: 256 })
+  const medicationTypeId = requireUuid(body.medicationTypeId, 'medicationTypeId')
   const dose = requireString(body.dose, 'dose', { max: 256 })
   const route = requireString(body.route, 'route', { max: 100 })
   const timeOffsetMinutes = requireInteger(body.timeOffsetMinutes, 'timeOffsetMinutes')
@@ -505,21 +559,20 @@ async function createMarRecord(instructorId, rawScenarioId, body) {
   const initials = body.initials == null ? null : requireString(body.initials, 'initials', { max: 20 })
   const notes = body.notes == null ? null : requireString(body.notes, 'notes', { max: 10000 })
 
-  const row = records(await execute(`
-    INSERT INTO mar_record (id, scenario_id, medication_name, dose, route, time_offset_minutes, site, initials, notes)
-    VALUES (:id, :scenario_id, :medication_name, :dose, :route, :time_offset_minutes, :site, :initials, :notes)
-    RETURNING id, scenario_id, medication_name, dose, route, time_offset_minutes, site, initials, notes
+  await execute(`
+    INSERT INTO mar_record (id, scenario_id, medication_type_id, dose, route, time_offset_minutes, site, initials, notes)
+    VALUES (:id, :scenario_id, :medication_type_id, :dose, :route, :time_offset_minutes, :site, :initials, :notes)
   `, [
-    ['id', id], ['scenario_id', scenarioId], ['medication_name', medicationName], ['dose', dose],
+    ['id', id], ['scenario_id', scenarioId], ['medication_type_id', medicationTypeId], ['dose', dose],
     ['route', route], ['time_offset_minutes', timeOffsetMinutes], ['site', site], ['initials', initials], ['notes', notes],
-  ]))[0]
-  return ok(formatMarRecord(row), 201)
+  ])
+  return ok(formatMarRecord(await readMarRecord(id, scenarioId)), 201)
 }
 
 async function updateMarRecord(instructorId, rawScenarioId, rawRecordId, body) {
   const scenarioId = await requireOwnedScenario(instructorId, rawScenarioId)
   const recordId = requireUuid(rawRecordId, 'recordId')
-  const allowed = ['medicationName', 'dose', 'route', 'timeOffsetMinutes', 'site', 'initials', 'notes']
+  const allowed = ['medicationTypeId', 'dose', 'route', 'timeOffsetMinutes', 'site', 'initials', 'notes']
   if (!Object.keys(body).some((field) => allowed.includes(field))) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'At least one MAR update field is required.')
   }
@@ -532,7 +585,7 @@ async function updateMarRecord(instructorId, rawScenarioId, rawRecordId, body) {
 
   const values = [['id', recordId], ['scenario_id', scenarioId]]
   const sets = []
-  if ('medicationName' in body) { sets.push('medication_name = :medication_name'); values.push(['medication_name', requireString(body.medicationName, 'medicationName', { max: 256 })]) }
+  if ('medicationTypeId' in body) { sets.push('medication_type_id = :medication_type_id'); values.push(['medication_type_id', requireUuid(body.medicationTypeId, 'medicationTypeId')]) }
   if ('dose' in body) { sets.push('dose = :dose'); values.push(['dose', requireString(body.dose, 'dose', { max: 256 })]) }
   if ('route' in body) { sets.push('route = :route'); values.push(['route', requireString(body.route, 'route', { max: 100 })]) }
   if ('timeOffsetMinutes' in body) { sets.push('time_offset_minutes = :time_offset_minutes'); values.push(['time_offset_minutes', requireInteger(body.timeOffsetMinutes, 'timeOffsetMinutes')]) }
@@ -540,13 +593,12 @@ async function updateMarRecord(instructorId, rawScenarioId, rawRecordId, body) {
   optionalMarString(body, 'initials', 'initials', 20, values, sets)
   optionalMarString(body, 'notes', 'notes', 10000, values, sets)
 
-  const row = records(await execute(`
+  await execute(`
     UPDATE mar_record
     SET ${sets.join(', ')}
     WHERE id = :id AND scenario_id = :scenario_id
-    RETURNING id, scenario_id, medication_name, dose, route, time_offset_minutes, site, initials, notes
-  `, values))[0]
-  return ok(formatMarRecord(row))
+  `, values)
+  return ok(formatMarRecord(await readMarRecord(recordId, scenarioId)))
 }
 
 async function deleteMarRecord(instructorId, rawScenarioId, rawRecordId) {
@@ -578,10 +630,10 @@ async function createMedicationOrder(instructorId, rawScenarioId, body) {
   if (typeof body.isExpected !== 'boolean') throw new ApiError(400, 'VALIDATION_ERROR', '"isExpected" must be a boolean.')
 
   const medicationType = records(await execute(
-    'SELECT id FROM medication_type WHERE id = :id AND scenario_id = :scenario_id',
-    [['id', medicationTypeId], ['scenario_id', scenarioId]],
+    'SELECT id FROM medication_type WHERE id = :id',
+    [['id', medicationTypeId]],
   ))[0]
-  if (!medicationType) throw new ApiError(400, 'VALIDATION_ERROR', 'The medication order must reference a medication type in this scenario.')
+  if (!medicationType) throw new ApiError(400, 'VALIDATION_ERROR', 'The medication order must reference an existing medication type.')
 
   const id = uuid()
   const row = records(await execute(`
@@ -615,10 +667,10 @@ async function updateMedicationOrder(instructorId, rawScenarioId, rawOrderId, bo
   if ('medicationTypeId' in body) {
     const medicationTypeId = requireUuid(body.medicationTypeId, 'medicationTypeId')
     const medicationType = records(await execute(
-      'SELECT id FROM medication_type WHERE id = :id AND scenario_id = :scenario_id',
-      [['id', medicationTypeId], ['scenario_id', scenarioId]],
+      'SELECT id FROM medication_type WHERE id = :id',
+      [['id', medicationTypeId]],
     ))[0]
-    if (!medicationType) throw new ApiError(400, 'VALIDATION_ERROR', 'The medication order must reference a medication type in this scenario.')
+    if (!medicationType) throw new ApiError(400, 'VALIDATION_ERROR', 'The medication order must reference an existing medication type.')
     sets.push('medication_type_id = :medication_type_id')
     values.push(['medication_type_id', medicationTypeId])
   }
@@ -664,33 +716,29 @@ async function deleteMedicationOrder(instructorId, rawScenarioId, rawOrderId) {
   return ok({ id: orderId, deleted: true })
 }
 
-async function listMedicationTypes(instructorId, rawScenarioId) {
-  const scenarioId = await requireOwnedScenario(instructorId, rawScenarioId)
+async function listMedicationTypes(instructorId) {
   const rows = records(await execute(`
-    SELECT id, scenario_id, name, qr_code
+    SELECT id, name, qr_code
     FROM medication_type
-    WHERE scenario_id = :scenario_id
     ORDER BY name, id
-  `, [['scenario_id', scenarioId]]))
+  `, []))
   return ok({ medicationTypes: rows.map(formatMedicationType) })
 }
 
-async function createMedicationType(instructorId, rawScenarioId, body) {
-  const scenarioId = await requireOwnedScenario(instructorId, rawScenarioId)
+async function createMedicationType(instructorId, body) {
   const name = requireString(body.name, 'name', { max: 256 })
   const qrCode = body.qrCode == null ? null : requireString(body.qrCode, 'qrCode', { max: 256 })
   const id = uuid()
 
   const row = records(await execute(`
-    INSERT INTO medication_type (id, scenario_id, name, qr_code)
-    VALUES (:id, :scenario_id, :name, :qr_code)
-    RETURNING id, scenario_id, name, qr_code
-  `, [['id', id], ['scenario_id', scenarioId], ['name', name], ['qr_code', qrCode]]))[0]
+    INSERT INTO medication_type (id, name, qr_code)
+    VALUES (:id, :name, :qr_code)
+    RETURNING id, name, qr_code
+  `, [['id', id], ['name', name], ['qr_code', qrCode]]))[0]
   return ok(formatMedicationType(row), 201)
 }
 
-async function updateMedicationType(instructorId, rawScenarioId, rawMedicationTypeId, body) {
-  const scenarioId = await requireOwnedScenario(instructorId, rawScenarioId)
+async function updateMedicationType(instructorId, rawMedicationTypeId, body) {
   const medicationTypeId = requireUuid(rawMedicationTypeId, 'medicationTypeId')
   const allowed = ['name', 'qrCode']
   if (!Object.keys(body).some((field) => allowed.includes(field))) {
@@ -698,12 +746,12 @@ async function updateMedicationType(instructorId, rawScenarioId, rawMedicationTy
   }
 
   const existing = records(await execute(
-    'SELECT id FROM medication_type WHERE id = :id AND scenario_id = :scenario_id',
-    [['id', medicationTypeId], ['scenario_id', scenarioId]],
+    'SELECT id FROM medication_type WHERE id = :id',
+    [['id', medicationTypeId]],
   ))[0]
   if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Medication type not found.')
 
-  const values = [['id', medicationTypeId], ['scenario_id', scenarioId]]
+  const values = [['id', medicationTypeId]]
   const sets = []
   if ('name' in body) {
     sets.push('name = :name')
@@ -717,37 +765,97 @@ async function updateMedicationType(instructorId, rawScenarioId, rawMedicationTy
   const row = records(await execute(`
     UPDATE medication_type
     SET ${sets.join(', ')}
-    WHERE id = :id AND scenario_id = :scenario_id
-    RETURNING id, scenario_id, name, qr_code
+    WHERE id = :id
+    RETURNING id, name, qr_code
   `, values))[0]
   return ok(formatMedicationType(row))
 }
 
-async function deleteMedicationType(instructorId, rawScenarioId, rawMedicationTypeId) {
-  const scenarioId = await requireOwnedScenario(instructorId, rawScenarioId)
+async function deleteMedicationType(instructorId, rawMedicationTypeId) {
   const medicationTypeId = requireUuid(rawMedicationTypeId, 'medicationTypeId')
-  const existing = records(await execute(`
-    SELECT mt.id
-    FROM medication_type mt
-    WHERE mt.id = :id AND mt.scenario_id = :scenario_id
-  `, [['id', medicationTypeId], ['scenario_id', scenarioId]]))[0]
+  const existing = records(await execute(
+    'SELECT id FROM medication_type WHERE id = :id',
+    [['id', medicationTypeId]],
+  ))[0]
   if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Medication type not found.')
 
-  const referenced = records(await execute(`
-    SELECT id
-    FROM medication_order
-    WHERE medication_type_id = :medication_type_id
-    LIMIT 1
-  `, [['medication_type_id', medicationTypeId]]))[0]
-  if (referenced) {
-    throw new ApiError(409, 'MEDICATION_TYPE_IN_USE', 'This medication type is used by a medication order.')
+  const referencedByOrder = records(await execute(
+    'SELECT 1 FROM medication_order WHERE medication_type_id = :id LIMIT 1',
+    [['id', medicationTypeId]],
+  ))[0]
+  const referencedByMar = records(await execute(
+    'SELECT 1 FROM mar_record WHERE medication_type_id = :id LIMIT 1',
+    [['id', medicationTypeId]],
+  ))[0]
+  if (referencedByOrder || referencedByMar) {
+    throw new ApiError(409, 'MEDICATION_TYPE_IN_USE', 'This medication type is used by a medication order or MAR record.')
   }
 
-  await execute(
-    'DELETE FROM medication_type WHERE id = :id AND scenario_id = :scenario_id',
-    [['id', medicationTypeId], ['scenario_id', scenarioId]],
-  )
+  await execute('DELETE FROM medication_type WHERE id = :id', [['id', medicationTypeId]])
   return ok({ id: medicationTypeId, deleted: true })
+}
+
+async function listPatients(instructorId) {
+  const rows = records(await execute(`
+    SELECT id, qr_code, name, date_of_birth, gender, allergies
+    FROM patient
+    ORDER BY name, id
+  `, []))
+  return ok({ patients: rows.map(formatPatient) })
+}
+
+async function createPatient(instructorId, body) {
+  const patient = validatePatient(body)
+  const id = uuid()
+  await transaction(async (transactionId) => {
+    await insertPatient(transactionId, id, patient)
+  })
+  const row = records(await execute('SELECT id, qr_code, name, date_of_birth, gender, allergies FROM patient WHERE id = :id', [['id', id]]))[0]
+  return ok(formatPatient(row), 201)
+}
+
+async function updatePatient(instructorId, rawPatientId, body) {
+  const patientId = requireUuid(rawPatientId, 'patientId')
+  const allowed = ['qrCode', 'name', 'dateOfBirth', 'gender', 'allergies']
+  if (!Object.keys(body).some((field) => allowed.includes(field))) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'At least one patient update field is required.')
+  }
+
+  const existing = records(await execute('SELECT id FROM patient WHERE id = :id', [['id', patientId]]))[0]
+  if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Patient not found.')
+
+  const values = [['id', patientId]]
+  const sets = []
+  if ('qrCode' in body) { sets.push('qr_code = :qr_code'); values.push(['qr_code', body.qrCode == null ? null : requireString(body.qrCode, 'qrCode', { max: 256 })]) }
+  if ('name' in body) { sets.push('name = :name'); values.push(['name', requireString(body.name, 'name', { max: 256 })]) }
+  if ('dateOfBirth' in body) { sets.push('date_of_birth = :date_of_birth'); values.push(['date_of_birth', requireDate(body.dateOfBirth, 'dateOfBirth')]) }
+  if ('gender' in body) { sets.push('gender = :gender'); values.push(['gender', body.gender == null ? null : requireString(body.gender, 'gender', { max: 100 })]) }
+  if ('allergies' in body) { sets.push('allergies = :allergies'); values.push(['allergies', body.allergies == null ? null : requireString(body.allergies, 'allergies', { max: 10000 })]) }
+
+  const row = records(await execute(`
+    UPDATE patient
+    SET ${sets.join(', ')}
+    WHERE id = :id
+    RETURNING id, qr_code, name, date_of_birth, gender, allergies
+  `, values))[0]
+  return ok(formatPatient(row))
+}
+
+async function deletePatient(instructorId, rawPatientId) {
+  const patientId = requireUuid(rawPatientId, 'patientId')
+  const existing = records(await execute('SELECT id FROM patient WHERE id = :id', [['id', patientId]]))[0]
+  if (!existing) throw new ApiError(404, 'NOT_FOUND', 'Patient not found.')
+
+  const referenced = records(await execute(
+    'SELECT 1 FROM scenario WHERE patient_id = :id LIMIT 1',
+    [['id', patientId]],
+  ))[0]
+  if (referenced) {
+    throw new ApiError(409, 'PATIENT_IN_USE', 'This patient is referenced by a scenario.')
+  }
+
+  await execute('DELETE FROM patient WHERE id = :id', [['id', patientId]])
+  return ok({ id: patientId, deleted: true })
 }
 
 function formatScenarioSummary(row) {
@@ -795,6 +903,7 @@ function formatMarRecord(row) {
   return {
     id: row.id,
     scenarioId: row.scenario_id,
+    medicationTypeId: row.medication_type_id,
     medicationName: row.medication_name,
     dose: row.dose,
     route: row.route,
@@ -808,7 +917,6 @@ function formatMarRecord(row) {
 function formatMedicationType(row) {
   return {
     id: row.id,
-    scenarioId: row.scenario_id,
     name: row.name,
     qrCode: row.qr_code,
   }
